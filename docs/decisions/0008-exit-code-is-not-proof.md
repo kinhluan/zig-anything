@@ -32,7 +32,7 @@ its own `enabled/` record.
   code after it), then refuses routes around the harness: allocators outside
   `za`, the process, environment and files (which could forge results or read
   the nonce, including through `std.testing.environ`), writing to stderr
-  (`std.debug.print`, where the completion line goes), `asm`, `extern fn`, `@embedFile` (which could read the generated
+  (any `std.debug` but `assert`: `print` writes where the completion line goes), `asm`, `extern fn`, `@embedFile` (which could read the generated
   test), `@field`, `@cImport`, and imports other than `std`, `za`, `builtin`.
 - The agent loop unlinks a symlinked `enabled/` instead of silently failing to
   remove it, and `status` refuses a symlinked or relocated record or library.

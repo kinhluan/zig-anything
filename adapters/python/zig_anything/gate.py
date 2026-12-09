@@ -149,8 +149,9 @@ ESCAPE_HATCHES = re.compile(
     r'|@"'  # a quoted identifier left after unquoting: not a plain name
     r"|\.c(?=\.)|\.os\b(?!\.tag\b)"
     # Output: the generated tests' completion line goes to stderr, so a port
-    # must not write there. std.debug.assert and friends stay allowed.
-    r"|\.debug\.(print|lockStderr\w*|unlockStderr\w*|dump\w*)\b"
+    # must not write there. Only std.debug.assert is allowed, so an alias such
+    # as `const d = std.debug;` is refused too.
+    r"|\.debug\b(?!\.assert\b)"
     r"|@(cImport|cInclude|embedFile|field|extern|export|syscall)\b"
     r"|\b(asm|extern\s+fn|extern\s+\"\"\s+fn)\b"
 )
@@ -161,7 +162,9 @@ def _code_only(source: str) -> str:
         t = tok.group(0)
         return '""' if t.startswith('"') else "''" if t.startswith("'") else ""
 
-    return _TOKENS.sub(blank, source)
+    # `std\n    .heap` and `std . heap` are std.heap: zig fmt keeps a chain split
+    # across lines, so join member access before matching.
+    return re.sub(r"\s*\.\s*", ".", _TOKENS.sub(blank, source))
 
 
 def escape_hatches(source: str) -> list[str]:
