@@ -104,6 +104,13 @@ Cases come in two parts:
 `record` (and `go`) always rewrites the corpus. `verify` records only when no
 corpus exists yet.
 
+## Completeness
+
+Exit code 0 is not proof that every case ran. Python replay requires exactly
+one result per expected case; generated Zig tests must print
+`zig-anything: completed N of N cases`. Anything less fails the check
+(docs/decisions/0008-exit-code-is-not-proof.md).
+
 ## Crash isolation
 
 Native code runs in a child process (`python -m zig_anything._replay`) that

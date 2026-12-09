@@ -100,9 +100,17 @@ def verify_mode(
     )
     expected = {c["case"]: c for c in cases if "error" not in c}
     seen: set[int] = set()
+    garbled = ""
     for line in proc.stdout.splitlines():
-        got = json.loads(line)
-        n = got["case"]
+        try:
+            got = json.loads(line)
+            n = got["case"]
+        except (ValueError, KeyError, TypeError):
+            garbled = garbled or line[:80]
+            continue
+        if n not in expected or n in seen:
+            garbled = garbled or line[:80]
+            continue
         seen.add(n)
         r.replayed += 1
         want = expected[n]["result"]
@@ -118,9 +126,20 @@ def verify_mode(
                 }
             )
 
-    if proc.returncode != 0:
+    pending = sorted(set(expected) - seen)
+    if proc.returncode == 0 and (pending or garbled):
+        # Exit code 0 is not proof: a port can end the process early, or write
+        # to stdout itself. Every expected case must have exactly one result.
         r.crashed = True
-        pending = sorted(set(expected) - seen)
+        r.crash_case = pending[0] if pending else None
+        r.detail = (
+            f"replay ended at case {pending[0]} with exit code 0 "
+            f"({len(seen)} of {len(expected)} cases returned)"
+            if pending
+            else f"unexpected output on stdout: {garbled!r}"
+        )
+    elif proc.returncode != 0:
+        r.crashed = True
         r.crash_case = pending[0] if pending else None
         # Prefer Zig's own panic message over the last stack-trace frame.
         lines = proc.stderr.strip().splitlines()

@@ -52,8 +52,10 @@ def check(m: Manifest, cases: list[dict]) -> LeakResult:
     (work / "leak_test.log").write_text(log)
 
     leaks = len(re.findall(r"\bleaked\b", log))
-    if proc.returncode == 0:
+    if proc.returncode == 0 and zigtest.completed(log, cases):
         return LeakResult(True, 0, "")
+    if proc.returncode == 0:
+        return LeakResult(False, 0, "leak test exited before replaying every case")
     if leaks:
         where = next((ln.strip() for ln in log.splitlines() if m.target_file.name in ln), "")
         loc = re.search(rf"{re.escape(m.target_file.name)}:\d+:\d+", where)

@@ -130,15 +130,32 @@ def check_fresh(m: Manifest) -> Check:
     )
 
 
+# Ways to reach memory without going through za.allocator: member access such
+# as `std.heap.page_allocator` (also through aliases: `const s = std; s.heap`),
+# libc allocators, and `extern fn` declarations that could bind to malloc.
+# Comments and strings are removed first. A heuristic, not a proof (ADR 0005).
+OUTSIDE_ALLOCATORS = re.compile(
+    r"\.(heap|c_allocator|raw_c_allocator|malloc|calloc|realloc|mmap|posix)\b"
+    r'|\bextern\s+(""\s+)?fn\b'  # strings are blanked first: extern "c" fn -> extern "" fn
+)
+
+
+def outside_allocators(source: str) -> list[str]:
+    code = re.sub(r"//[^\n]*", "", source)
+    code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
+    found = {m.group(0).strip(". ") for m in OUTSIDE_ALLOCATORS.finditer(code)}
+    return sorted(re.sub(r'\s*""\s*', " ", f) for f in found)
+
+
 def check_leaks(m: Manifest, cases: list[dict[str, Any]]) -> Check:
     """Gate 4: every allocation made through za.allocator during replay is freed."""
-    source = m.target_file.read_text()
-    if "std.heap." in source:
+    found = outside_allocators(m.target_file.read_text())
+    if found:
         return Check(
             "no-leaks",
             False,
-            "port uses a std.heap allocator directly; allocate through za.allocator "
-            "so leaks can be checked",
+            f"port reaches memory outside za.allocator ({', '.join(found)}); "
+            "allocate through za.allocator so leaks can be checked",
         )
     r = leak.check(m, cases)
     return Check("no-leaks", r.passed, r.detail)

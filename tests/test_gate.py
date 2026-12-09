@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import pytest
 from conftest import native_only
 
 from zig_anything import bridge, gate, manifest, recorder
@@ -115,3 +116,32 @@ def test_pasted_check_ignores_constants_shared_with_the_reference(tmp_path: Path
     m = unit(tmp_path, (EXAMPLE / "checksum.zig").read_text())
     fake_cases = [{"case": 0, "result": 65521}, {"case": 1, "result": 5552}]
     assert gate.pasted_answers(m, fake_cases) == []
+
+
+def test_port_that_ends_the_process_early_is_refused(tmp_path: Path) -> None:
+    """Exit code 0 is not proof: every expected case must come back."""
+    port = (ROOT / "fixtures" / "adler32_early_exit.zig").read_text()
+    report = gate.gate(unit(tmp_path, port))
+    c = checks(report)
+    assert not report["passed"]
+    assert not c["recorded-replay"] and not c["fresh-cases"]
+    assert not c["no-leaks"] and not c["cross-arch"]
+    detail = next(x["detail"] for x in report["checks"] if x["name"] == "recorded-replay")
+    assert "exit code 0" in detail
+
+
+@pytest.mark.parametrize(
+    "source, found",
+    [
+        ("const a = std.heap.page_allocator;", ["heap"]),
+        ("const s = std; const a = s.heap.page_allocator;", ["heap"]),
+        ('const a = @import("std").heap.c_allocator;', ["c_allocator", "heap"]),
+        ("const p = std.c.malloc(4);", ["malloc"]),
+        ('extern "c" fn malloc(n: usize) ?*anyopaque;', ["extern fn"]),
+        ("var heap: [16]u32 = undefined; // not std.heap", []),
+        ('const msg = "std.heap";', []),
+        ("const a = za.allocator;", []),
+    ],
+)
+def test_allocators_outside_za_are_found(source: str, found: list[str]) -> None:
+    assert gate.outside_allocators(source) == found

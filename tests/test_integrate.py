@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import json
 import shutil
 import zlib
 from pathlib import Path
@@ -120,3 +121,28 @@ def test_out_of_contract_arguments_are_not_passed_to_zig(unit: manifest.Manifest
     assert not runtime.in_contract(u8, (256,)), "the C ABI would silently truncate it"
     assert not runtime.in_contract(u8, (-1,))
     assert not runtime.in_contract(u8, (True,))
+
+
+def test_swapped_library_is_not_loaded(unit: manifest.Manifest) -> None:
+    record = integrate.enable(unit)
+    lib = integrate.enabled_dir(unit) / record["library"]
+    lib.write_bytes(lib.read_bytes() + b"\0")
+    assert import_adler32(unit).zig_anything_status == (
+        "python: library changed since enable; enable again"
+    )
+
+
+def test_library_name_cannot_leave_the_enabled_folder(unit: manifest.Manifest) -> None:
+    integrate.enable(unit)
+    path = integrate.record_path(unit)
+    record = json.loads(path.read_text())
+    path.write_text(json.dumps(record | {"library": "../../evil.dylib"}))
+    assert "invalid library name" in import_adler32(unit).zig_anything_status
+
+
+@pytest.mark.parametrize("bad", ["../escape", "a/b", "", "UPPER", ".hidden"])
+def test_manifest_id_must_be_a_plain_name(tmp_path: Path, bad: str) -> None:
+    m = make_unit(tmp_path)
+    m.path.write_text(m.path.read_text().replace('id = "adler32"', f'id = "{bad}"'))
+    with pytest.raises(ValueError, match="migration.id"):
+        manifest.load(m.path)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,6 +14,9 @@ ARG_TYPES = INT_TYPES | {"bytes"}
 RETURN_TYPES = INT_TYPES
 
 # The host, plus 64-bit x86/ARM/RISC-V Linux and 32-bit x86 (catches usize assumptions).
+# The id names the evidence folder and the library: no path separators or "..".
+ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}")
+
 DEFAULT_TARGETS = [
     "native",
     "x86_64-macos",
@@ -61,6 +65,10 @@ def load(path: str | Path) -> Manifest:
     if path.is_dir():
         path = path / "zig-anything.toml"
     data = tomllib.loads(path.read_text())
+
+    unit_id = data["migration"]["id"]
+    if not isinstance(unit_id, str) or not ID_PATTERN.fullmatch(unit_id):
+        raise ValueError(f"{path}: migration.id must match {ID_PATTERN.pattern}, got {unit_id!r}")
 
     sig = data["signature"]
     for t in sig["args"]:

@@ -23,6 +23,15 @@ from .manifest import Manifest
 
 MASK64 = (1 << 64) - 1
 
+# Printed by a generated test after its last case. A zero exit code alone is not
+# proof: a port can end the process early. The harness requires this line.
+DONE = "zig-anything: completed {count} of {count} cases"
+
+
+def completed(log: str, cases: list[dict]) -> bool:
+    count = sum(1 for c in cases if "error" not in c)
+    return DONE.format(count=count) in log
+
 
 def encode_cases(m: Manifest, cases: list[dict], *, with_results: bool = False) -> bytes:
     rows = [c for c in cases if "error" not in c]
@@ -100,6 +109,7 @@ test "no allocation leaks over recorded cases" {{
 {decode}
         _ = {m.target_symbol}({call});
     }}
+    std.debug.print("zig-anything: completed {{d}} of {{d}} cases\\n", .{{ i, count }});
 }}
 """
     )
@@ -128,6 +138,7 @@ test "every recorded case matches the Python reference" {{
         }}
     }}
     std.debug.print("replayed {{d}} cases, {{d}} mismatches\\n", .{{ count, mismatches }});
+    std.debug.print("zig-anything: completed {{d}} of {{d}} cases\\n", .{{ i, count }});
     try std.testing.expectEqual(@as(u64, 0), mismatches);
 }}
 """

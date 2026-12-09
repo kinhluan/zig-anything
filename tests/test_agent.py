@@ -59,3 +59,11 @@ def test_edits_to_the_reference_are_reverted_and_fail_the_round(tmp_path: Path) 
     assert result.passed and len(result.rounds) == 2, "a clean round is required to finish"
     retry = (m.evidence_dir / "agent" / "round-2-prompt.md").read_text()
     assert "checksum.py" in retry and "Reverted" in retry
+
+
+def test_agent_cannot_enable_its_own_port(tmp_path: Path) -> None:
+    m = stub_unit(tmp_path)
+    m.evidence_dir.mkdir(parents=True, exist_ok=True)
+    result = agent.loop(m, fake(f"enable:{GOOD}"), rounds=1)
+    assert result.passed
+    assert not (m.evidence_dir / "enabled").exists()

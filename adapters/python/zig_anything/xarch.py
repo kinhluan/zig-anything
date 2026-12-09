@@ -98,7 +98,9 @@ def _build_key(m: Manifest, cmd: list[str], test_file: Path) -> str:
     return h.hexdigest()
 
 
-def check_target(m: Manifest, target: str, test_file: Path, out_dir: Path) -> TargetResult:
+def check_target(
+    m: Manifest, target: str, test_file: Path, out_dir: Path, cases: list[dict]
+) -> TargetResult:
     r = TargetResult(target)
     binary = out_dir / f"replay-{target}"
     target_flags = [] if target == "native" else ["-target", target]
@@ -131,8 +133,10 @@ def check_target(m: Manifest, target: str, test_file: Path, out_dir: Path) -> Ta
     out = p.stdout + p.stderr
     (out_dir / f"{target}.run.log").write_text(out)
     r.ran = True
-    r.passed = p.returncode == 0
-    if not r.passed:
+    r.passed = p.returncode == 0 and zigtest.completed(out, cases)
+    if p.returncode == 0 and not r.passed:
+        r.detail = "exited before replaying every case"
+    elif not r.passed:
         summary = next((ln for ln in out.splitlines() if "mismatches" in ln), "")
         r.detail = summary.strip() or f"exit code {p.returncode}"
     return r
@@ -145,7 +149,7 @@ def check(m: Manifest, cases: list[dict]) -> list[TargetResult]:
     test_file = out_dir / "replay_test.zig"
     test_file.write_text(zigtest.replay_test(m))
     with ThreadPoolExecutor() as pool:
-        return list(pool.map(lambda t: check_target(m, t, test_file, out_dir), m.targets))
+        return list(pool.map(lambda t: check_target(m, t, test_file, out_dir, cases), m.targets))
 
 
 def summarize(results: list[TargetResult], require_run: bool) -> tuple[bool, str]:

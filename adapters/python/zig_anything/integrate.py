@@ -75,6 +75,7 @@ def enable(m: Manifest, mode: str = ENABLE_MODE) -> dict[str, Any]:
         "migration": m.id,
         "mode": mode,
         "library": lib.name,
+        "library_sha256": hashlib.sha256(lib.read_bytes()).hexdigest(),
         "inputs": expected_inputs(m),
         "enabled_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
     }
@@ -102,7 +103,12 @@ def status(m: Manifest) -> tuple[Path | None, str]:
     if record.get("inputs") != current:
         changed = [k for k, v in current.items() if record.get("inputs", {}).get(k) != v]
         return None, f"changed since enable: {', '.join(changed)}; gate and enable again"
-    lib = enabled_dir(m) / record["library"]
+    name = record.get("library", "")
+    if not isinstance(name, str) or not name or Path(name).name != name:
+        return None, f"invalid library name in {path.name}: {name!r}"
+    lib = enabled_dir(m) / name
     if not lib.exists():
         return None, f"library missing: {lib}"
+    if hashlib.sha256(lib.read_bytes()).hexdigest() != record.get("library_sha256"):
+        return None, "library changed since enable; enable again"
     return lib, ""

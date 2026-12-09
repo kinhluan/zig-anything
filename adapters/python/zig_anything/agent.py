@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import time
 from collections.abc import Callable
@@ -19,7 +20,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import gate, recorder
+from . import gate, recorder, toolchain
 from .manifest import Manifest
 
 MAX_COUNTEREXAMPLES = 5
@@ -135,7 +136,8 @@ def retry_prompt(m: Manifest, report: dict[str, Any], tampered: list[str]) -> st
 
 
 def _protected(m: Manifest) -> dict[Path, bytes]:
-    return {p: p.read_bytes() for p in (m.source_file, m.path)}
+    """Files the agent must not change: the reference, the manifest, the za module."""
+    return {p: p.read_bytes() for p in (m.source_file, m.path, toolchain.za_source())}
 
 
 def _restore(snapshot: dict[Path, bytes]) -> list[str]:
@@ -185,6 +187,8 @@ def loop(
         prompt = first_prompt(m) if report is None else retry_prompt(m, report, tampered)
         exit_code, seconds = run_agent(command, prompt, m, n, log_dir)
         tampered = _restore(snapshot)
+        # Only `enable`, run by the user, may write this; drop anything the agent wrote.
+        shutil.rmtree(m.evidence_dir / "enabled", ignore_errors=True)
         recorder.record(m)  # rebuild the corpus: edits to it cannot help
         report = gate.gate(m)
         r = Round(
