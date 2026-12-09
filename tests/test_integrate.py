@@ -169,3 +169,11 @@ def test_agent_cleanup_removes_a_symlinked_enabled_folder(
     assert not integrate.enabled_dir(unit).exists()
     assert not integrate.enabled_dir(unit).is_symlink()
     assert (planted / "enabled.json").exists(), "the link is removed, not its target"
+
+
+def test_symlinked_evidence_folder_is_refused(unit: manifest.Manifest, tmp_path: Path) -> None:
+    integrate.enable(unit)
+    moved = tmp_path / "moved"
+    (unit.root / ".zig-anything").rename(moved)
+    (unit.root / ".zig-anything").symlink_to(moved, target_is_directory=True)
+    assert "symlinked" in import_adler32(unit).zig_anything_status

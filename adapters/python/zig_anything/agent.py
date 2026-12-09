@@ -217,6 +217,7 @@ def loop(
         if report["passed"] and not tampered:
             break
 
+    _drop_enabled(m)  # again: nothing the agent left behind may outlive the loop
     result = LoopResult(
         passed=bool(history) and history[-1].gate_passed and not history[-1].tampered,
         rounds=history,

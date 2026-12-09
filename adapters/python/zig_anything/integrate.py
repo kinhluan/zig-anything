@@ -95,10 +95,15 @@ def status(m: Manifest) -> tuple[Path | None, str]:
     path = record_path(m)
     if not path.exists():
         return None, "not enabled"
-    evidence = m.evidence_dir.resolve()
-    for p in (enabled_dir(m), path):
-        if p.is_symlink() or evidence not in p.resolve().parents:
-            return None, f"refusing symlinked or relocated {p.name}"
+    # Every step from the unit's folder down to the record must be a real
+    # directory inside it: a symlinked .zig-anything or evidence folder would
+    # let a record from elsewhere be loaded.
+    root = m.root.resolve()
+    step = m.root
+    for part in path.relative_to(m.root).parts:
+        step = step / part
+        if step.is_symlink() or root not in step.resolve().parents:
+            return None, f"refusing symlinked or relocated {step.name}"
     record = json.loads(path.read_text())
     try:
         current = expected_inputs(m)

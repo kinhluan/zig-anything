@@ -138,13 +138,19 @@ _IMPORT = re.compile(r'@import\(\s*"([^"]*)"\s*\)')
 ALLOWED_IMPORTS = {"std", "za", "builtin"}
 
 # Routes around the harness: memory outside za.allocator (so leaks go unseen),
-# the process, environment, files and raw system calls (so results or the
-# completion line could be forged), and builtins that reach outside the port.
+# the process, environment (where the nonce is), files, stderr and raw system
+# calls (so results or the completion line could be forged), and builtins that
+# reach outside the port.
 # Member access is matched, so aliases (`const s = std; s.heap`) are caught and
 # a local named `heap` is not. A heuristic, not a proof (ADRs 0005, 0008).
 ESCAPE_HATCHES = re.compile(
     r"\.(heap|c_allocator|raw_c_allocator|malloc|calloc|realloc|mmap|posix|process|fs|Io|io|Thread)\b"
-    r"|\.os\b(?!\.tag\b)"
+    r"|\.(testing|environ|getenv|exit|abort|log|start|DynLib|dynamic_library)\b"
+    r'|@"'  # a quoted identifier left after unquoting: not a plain name
+    r"|\.c(?=\.)|\.os\b(?!\.tag\b)"
+    # Output: the generated tests' completion line goes to stderr, so a port
+    # must not write there. std.debug.assert and friends stay allowed.
+    r"|\.debug\.(print|lockStderr\w*|unlockStderr\w*|dump\w*)\b"
     r"|@(cImport|cInclude|embedFile|field|extern|export|syscall)\b"
     r"|\b(asm|extern\s+fn|extern\s+\"\"\s+fn)\b"
 )
@@ -159,6 +165,9 @@ def _code_only(source: str) -> str:
 
 
 def escape_hatches(source: str) -> list[str]:
+    # @"name" is a quoted identifier: std.@"heap" is std.heap. Unquote first, so
+    # blanking strings cannot hide the name.
+    source = re.sub(r'@"([A-Za-z_][A-Za-z0-9_]*)"', r"\1", source)
     no_comments = _TOKENS.sub(lambda t: t.group(0) if t.group(0)[0] in "\"'" else "", source)
     found = {
         f'@import("{path}")' for path in _IMPORT.findall(no_comments) if path not in ALLOWED_IMPORTS

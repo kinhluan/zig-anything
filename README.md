@@ -151,7 +151,7 @@ by the C ABI.
 | --- | --- |
 | `not-a-stub` | The stub panic from `bridge` is still there |
 | `zig-fmt` | `zig fmt --check` would change the file |
-| `no-escape-hatches` | The port reaches outside its inputs: `std.heap`, libc allocators, the process, environment or files, `asm`, `extern fn`, `@embedFile`, `@field`, `@cImport`, or an `@import` other than `std`, `za`, `builtin` |
+| `no-escape-hatches` | The port reaches outside its inputs: `std.heap`, libc allocators, the process, environment, files or stderr, `asm`, `extern fn`, `@embedFile`, `@field`, `@cImport`, or an `@import` other than `std`, `za`, `builtin` |
 | `zig-test` | The port's own `test` blocks fail (Debug, all safety checks on) |
 | `recorded-replay` | Any recorded case differs from Python, or the port crashes, in any build mode |
 | `fresh-cases` | Any of 100+ never-recorded inputs differs from Python |

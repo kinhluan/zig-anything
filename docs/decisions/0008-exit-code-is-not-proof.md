@@ -31,7 +31,8 @@ its own `enabled/` record.
   from 0005. It tokenizes in one pass (so `"//"` in a string cannot hide the
   code after it), then refuses routes around the harness: allocators outside
   `za`, the process, environment and files (which could forge results or read
-  the nonce), `asm`, `extern fn`, `@embedFile` (which could read the generated
+  the nonce, including through `std.testing.environ`), writing to stderr
+  (`std.debug.print`, where the completion line goes), `asm`, `extern fn`, `@embedFile` (which could read the generated
   test), `@field`, `@cImport`, and imports other than `std`, `za`, `builtin`.
 - The agent loop unlinks a symlinked `enabled/` instead of silently failing to
   remove it, and `status` refuses a symlinked or relocated record or library.
@@ -46,5 +47,11 @@ its own `enabled/` record.
   output, but they are textual; hostile native code can find others. The gate stops
   accidents and the shortcuts an agent is likely to take; it is not a sandbox.
   Run agents in a container or with limited permissions.
+- Decided: the denylist is not grown further to chase deliberate bypasses.
+  Three reviews in a row each found a new route, and a textual denylist
+  cannot close them all. New rules are added only for routes an agent is
+  likely to take by accident or as a shortcut. Real containment, an
+  allowlist checked on Zig's AST or an OS sandbox around the port's
+  processes, would be a new decision.
 - Not solved: an agent with file access can edit the harness itself. The loop
   restores the files a port could use to cheat directly, not the whole repo.

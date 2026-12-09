@@ -48,7 +48,7 @@ cheapest way to match a recording is to memorise it. A unit is done only when
 | --- | --- |
 | `not-a-stub` | The `@panic("zig-anything: not ported yet")` stub from `bridge` is still in the port |
 | `zig-fmt` | `zig fmt --check` would reformat the port |
-| `no-escape-hatches` | After removing comments and blanking string and char literals in one pass, the port accesses `.heap`, `.c_allocator`, `.raw_c_allocator`, `.malloc`, `.calloc`, `.realloc`, `.mmap`, `.posix`, `.process`, `.fs`, `.io`, `.Io`, `.Thread` or `.os` (except `.os.tag`); uses `asm`, `extern fn`, `@cImport`, `@cInclude`, `@embedFile`, `@field`, `@extern`, `@export` or `@syscall`; or imports anything but `std`, `za` and `builtin` |
+| `no-escape-hatches` | After removing comments and blanking string and char literals in one pass, the port accesses `.heap`, `.c_allocator`, `.raw_c_allocator`, `.malloc`, `.calloc`, `.realloc`, `.mmap`, `.posix`, `.process`, `.fs`, `.io`, `.Io`, `.Thread`, `.testing`, `.environ`, `.getenv`, `.exit`, `.abort`, `.log`, `.start`, `std.c`, `.os` (except `.os.tag`), or writes to stderr (`.debug.print` and the stderr locks; `std.debug.assert` is allowed); uses `asm`, `extern fn`, `@cImport`, `@cInclude`, `@embedFile`, `@field`, `@extern`, `@export` or `@syscall`; or imports anything but `std`, `za` and `builtin` |
 | `zig-test` | `zig test` on the port fails (Debug build, every safety check on; runs the port's own `test` blocks) |
 | `recorded-replay` | `verify` fails (same rules as above, including `require_zero_mismatches`) |
 | `fresh-cases` | The port differs from Python on inputs that were never recorded: `max(100, cases / 2)` random cases from seed `seed + 1000003`, in every build mode. Always exact, whatever `require_zero_mismatches` says |
