@@ -1,0 +1,52 @@
+[project]
+name = "zig-anything"
+version = "0.1.0"
+description = "Verification-first migration of Python functions to Zig"
+authors = [
+    { name = "Luan Bui", email = "luanbhk@gmail.com" }
+]
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+zig-anything = "zig_anything.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.24,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# src/ is reserved for the Zig core (CONCEPT.md section 16);
+# the Python harness lives with the Python adapter.
+module-root = "adapters/python"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Each test builds Zig in its own folder, so tests run in parallel safely.
+addopts = "-n auto"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    # Pinned exactly: Zig is pre-1.0 and breaks between releases.
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.6",
+    "ziglang==0.17.1",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: errors, I: import order, UP: modern syntax, B: likely bugs,
+# BLE: blind except, PLW1510: subprocess.run must say whether it checks.
+select = ["E", "F", "I", "UP", "B", "BLE", "PLW1510"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["zig_anything"]
+
+[tool.pyright]
+extraPaths = ["adapters/python"]
