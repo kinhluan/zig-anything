@@ -95,6 +95,10 @@ def status(m: Manifest) -> tuple[Path | None, str]:
     path = record_path(m)
     if not path.exists():
         return None, "not enabled"
+    evidence = m.evidence_dir.resolve()
+    for p in (enabled_dir(m), path):
+        if p.is_symlink() or evidence not in p.resolve().parents:
+            return None, f"refusing symlinked or relocated {p.name}"
     record = json.loads(path.read_text())
     try:
         current = expected_inputs(m)
@@ -109,6 +113,8 @@ def status(m: Manifest) -> tuple[Path | None, str]:
     lib = enabled_dir(m) / name
     if not lib.exists():
         return None, f"library missing: {lib}"
+    if lib.is_symlink():
+        return None, f"refusing symlinked library {name}"
     if hashlib.sha256(lib.read_bytes()).hexdigest() != record.get("library_sha256"):
         return None, "library changed since enable; enable again"
     return lib, ""

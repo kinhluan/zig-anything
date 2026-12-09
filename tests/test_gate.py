@@ -109,7 +109,7 @@ def test_allocating_behind_za_is_refused(tmp_path: Path) -> None:
         gate.gate(unit(tmp_path, (ROOT / "fixtures" / "adler32_heap_direct.zig").read_text()))
     )
     assert c["recorded-replay"]
-    assert not c["no-leaks"]
+    assert not c["no-escape-hatches"]
 
 
 def test_pasted_check_ignores_constants_shared_with_the_reference(tmp_path: Path) -> None:
@@ -138,10 +138,31 @@ def test_port_that_ends_the_process_early_is_refused(tmp_path: Path) -> None:
         ('const a = @import("std").heap.c_allocator;', ["c_allocator", "heap"]),
         ("const p = std.c.malloc(4);", ["malloc"]),
         ('extern "c" fn malloc(n: usize) ?*anyopaque;', ["extern fn"]),
+        ('const x = "//"; const a = std.heap.page_allocator;', ["heap"]),
+        ("const q = '\"'; const a = std.heap.page_allocator;", ["heap"]),
+        ("if (len > 9) std.process.exit(0);", ["process"]),
+        ("const e = std.os.environ;", ["os"]),
+        ('const t = @embedFile(".zig-anything/x/replay_test.zig");', ["@embedFile"]),
+        ('const h = @field(std, "heap");', ["@field"]),
+        ('const other = @import("../secrets.zig");', ['@import("../secrets.zig")']),
+        ('asm volatile ("svc #0");', ["asm"]),
         ("var heap: [16]u32 = undefined; // not std.heap", []),
         ('const msg = "std.heap";', []),
         ("const a = za.allocator;", []),
+        ('const builtin = @import("builtin"); const t = builtin.os.tag;', []),
+        ('const za = @import("za"); const std = @import("std");', []),
     ],
 )
-def test_allocators_outside_za_are_found(source: str, found: list[str]) -> None:
-    assert gate.outside_allocators(source) == found
+def test_escape_hatches_are_found(source: str, found: list[str]) -> None:
+    assert gate.escape_hatches(source) == found
+
+
+def test_completion_line_needs_this_runs_nonce() -> None:
+    from zig_anything import zigtest
+
+    cases = [{"case": 0, "result": 1}, {"case": 1, "result": 2}]
+    nonce = zigtest.new_nonce()
+    line = zigtest.DONE.format(count=2, nonce=nonce)
+    assert zigtest.completed(line, cases, nonce)
+    assert not zigtest.completed(line, cases, zigtest.new_nonce()), "a forged line has no nonce"
+    assert not zigtest.completed(zigtest.DONE.format(count=1, nonce=nonce), cases, nonce)

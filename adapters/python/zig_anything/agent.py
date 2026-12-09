@@ -149,6 +149,19 @@ def _restore(snapshot: dict[Path, bytes]) -> list[str]:
     return tampered
 
 
+def _drop_enabled(m: Manifest) -> None:
+    """Only `enable`, run by the user, may write enabled/: drop whatever is there.
+
+    rmtree refuses a symlink, so unlink one first; any other failure ends the
+    loop rather than gating with a record the agent may have planted.
+    """
+    enabled = m.evidence_dir / "enabled"
+    if enabled.is_symlink() or enabled.is_file():
+        enabled.unlink()
+    elif enabled.exists():
+        shutil.rmtree(enabled)
+
+
 def run_agent(command: str, prompt: str, m: Manifest, n: int, log_dir: Path) -> tuple[int, float]:
     (log_dir / f"round-{n}-prompt.md").write_text(prompt)
     env = os.environ | {"ZIG_ANYTHING_TARGET": str(m.target_file), "ZIG_ANYTHING_ROUND": str(n)}
@@ -187,8 +200,7 @@ def loop(
         prompt = first_prompt(m) if report is None else retry_prompt(m, report, tampered)
         exit_code, seconds = run_agent(command, prompt, m, n, log_dir)
         tampered = _restore(snapshot)
-        # Only `enable`, run by the user, may write this; drop anything the agent wrote.
-        shutil.rmtree(m.evidence_dir / "enabled", ignore_errors=True)
+        _drop_enabled(m)
         recorder.record(m)  # rebuild the corpus: edits to it cannot help
         report = gate.gate(m)
         r = Round(

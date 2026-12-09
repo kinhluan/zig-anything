@@ -130,33 +130,55 @@ def check_fresh(m: Manifest) -> Check:
     )
 
 
-# Ways to reach memory without going through za.allocator: member access such
-# as `std.heap.page_allocator` (also through aliases: `const s = std; s.heap`),
-# libc allocators, and `extern fn` declarations that could bind to malloc.
-# Comments and strings are removed first. A heuristic, not a proof (ADR 0005).
-OUTSIDE_ALLOCATORS = re.compile(
-    r"\.(heap|c_allocator|raw_c_allocator|malloc|calloc|realloc|mmap|posix)\b"
-    r'|\bextern\s+(""\s+)?fn\b'  # strings are blanked first: extern "c" fn -> extern "" fn
+# One pass over the source, so a "//" inside a string cannot hide the code after
+# it: string and char literals become empty, comments and multiline string lines
+# disappear. @import paths are read before strings are blanked.
+_TOKENS = re.compile(r'"(?:\\.|[^"\\\n])*"' r"|'(?:\\.|[^'\\\n])*'" r"|//[^\n]*" r"|\\\\[^\n]*")
+_IMPORT = re.compile(r'@import\(\s*"([^"]*)"\s*\)')
+ALLOWED_IMPORTS = {"std", "za", "builtin"}
+
+# Routes around the harness: memory outside za.allocator (so leaks go unseen),
+# the process, environment, files and raw system calls (so results or the
+# completion line could be forged), and builtins that reach outside the port.
+# Member access is matched, so aliases (`const s = std; s.heap`) are caught and
+# a local named `heap` is not. A heuristic, not a proof (ADRs 0005, 0008).
+ESCAPE_HATCHES = re.compile(
+    r"\.(heap|c_allocator|raw_c_allocator|malloc|calloc|realloc|mmap|posix|process|fs|Io|io|Thread)\b"
+    r"|\.os\b(?!\.tag\b)"
+    r"|@(cImport|cInclude|embedFile|field|extern|export|syscall)\b"
+    r"|\b(asm|extern\s+fn|extern\s+\"\"\s+fn)\b"
 )
 
 
-def outside_allocators(source: str) -> list[str]:
-    code = re.sub(r"//[^\n]*", "", source)
-    code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
-    found = {m.group(0).strip(". ") for m in OUTSIDE_ALLOCATORS.finditer(code)}
-    return sorted(re.sub(r'\s*""\s*', " ", f) for f in found)
+def _code_only(source: str) -> str:
+    def blank(tok: re.Match[str]) -> str:
+        t = tok.group(0)
+        return '""' if t.startswith('"') else "''" if t.startswith("'") else ""
+
+    return _TOKENS.sub(blank, source)
+
+
+def escape_hatches(source: str) -> list[str]:
+    no_comments = _TOKENS.sub(lambda t: t.group(0) if t.group(0)[0] in "\"'" else "", source)
+    found = {
+        f'@import("{path}")' for path in _IMPORT.findall(no_comments) if path not in ALLOWED_IMPORTS
+    }
+    for hit in ESCAPE_HATCHES.finditer(_code_only(source)):
+        found.add(re.sub(r'\s*""\s*', " ", hit.group(0)).strip(". "))
+    return sorted(found)
+
+
+def check_escape_hatches(m: Manifest) -> Check:
+    found = escape_hatches(m.target_file.read_text())
+    return Check(
+        "no-escape-hatches",
+        not found,
+        f"port reaches outside its inputs and za.allocator: {', '.join(found)}" if found else "",
+    )
 
 
 def check_leaks(m: Manifest, cases: list[dict[str, Any]]) -> Check:
     """Gate 4: every allocation made through za.allocator during replay is freed."""
-    found = outside_allocators(m.target_file.read_text())
-    if found:
-        return Check(
-            "no-leaks",
-            False,
-            f"port reaches memory outside za.allocator ({', '.join(found)}); "
-            "allocate through za.allocator so leaks can be checked",
-        )
     r = leak.check(m, cases)
     return Check("no-leaks", r.passed, r.detail)
 
@@ -178,7 +200,7 @@ def check_xarch(m: Manifest, cases: list[dict[str, Any]]) -> Check:
 
 
 def gate(m: Manifest) -> dict[str, Any]:
-    checks = [check_stub(m), check_fmt(m), check_zig_test(m)]
+    checks = [check_stub(m), check_fmt(m), check_escape_hatches(m), check_zig_test(m)]
     recorded, cases = check_recorded(m)
     checks += [recorded, check_fresh(m), check_leaks(m, cases), check_pasted(m, cases)]
     checks.append(check_xarch(m, cases))

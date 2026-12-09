@@ -16,6 +16,8 @@ in a container.
 
 from __future__ import annotations
 
+import os
+import secrets
 import struct
 
 from . import recorder
@@ -24,13 +26,24 @@ from .manifest import Manifest
 MASK64 = (1 << 64) - 1
 
 # Printed by a generated test after its last case. A zero exit code alone is not
-# proof: a port can end the process early. The harness requires this line.
-DONE = "zig-anything: completed {count} of {count} cases"
+# proof: a port can end the process early. The line carries a nonce that the
+# harness draws per run and passes in the environment, so the port cannot know
+# it at compile time (ADR 0008). The harness requires this line.
+NONCE_VAR = "ZIG_ANYTHING_NONCE"
+DONE = "zig-anything: completed {count} of {count} cases, nonce {nonce}"
 
 
-def completed(log: str, cases: list[dict]) -> bool:
+def new_nonce() -> str:
+    return secrets.token_hex(16)
+
+
+def env_with(nonce: str) -> dict[str, str]:
+    return os.environ | {NONCE_VAR: nonce}
+
+
+def completed(log: str, cases: list[dict], nonce: str) -> bool:
     count = sum(1 for c in cases if "error" not in c)
-    return DONE.format(count=count) in log
+    return DONE.format(count=count, nonce=nonce) in log
 
 
 def encode_cases(m: Manifest, cases: list[dict], *, with_results: bool = False) -> bytes:
@@ -109,7 +122,9 @@ test "no allocation leaks over recorded cases" {{
 {decode}
         _ = {m.target_symbol}({call});
     }}
-    std.debug.print("zig-anything: completed {{d}} of {{d}} cases\\n", .{{ i, count }});
+    const nonce = std.testing.environ.getPosix("{NONCE_VAR}") orelse "missing";
+    const done = "zig-anything: completed {{d}} of {{d}} cases, nonce {{s}}\\n";
+    std.debug.print(done, .{{ i, count, nonce }});
 }}
 """
     )
@@ -138,7 +153,9 @@ test "every recorded case matches the Python reference" {{
         }}
     }}
     std.debug.print("replayed {{d}} cases, {{d}} mismatches\\n", .{{ count, mismatches }});
-    std.debug.print("zig-anything: completed {{d}} of {{d}} cases\\n", .{{ i, count }});
+    const nonce = std.testing.environ.getPosix("{NONCE_VAR}") orelse "missing";
+    const done = "zig-anything: completed {{d}} of {{d}} cases, nonce {{s}}\\n";
+    std.debug.print(done, .{{ i, count, nonce }});
     try std.testing.expectEqual(@as(u64, 0), mismatches);
 }}
 """

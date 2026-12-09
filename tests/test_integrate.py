@@ -146,3 +146,26 @@ def test_manifest_id_must_be_a_plain_name(tmp_path: Path, bad: str) -> None:
     m.path.write_text(m.path.read_text().replace('id = "adler32"', f'id = "{bad}"'))
     with pytest.raises(ValueError, match="migration.id"):
         manifest.load(m.path)
+
+
+def test_symlinked_enabled_folder_is_refused(unit: manifest.Manifest, tmp_path: Path) -> None:
+    integrate.enable(unit)
+    planted = tmp_path / "planted"
+    integrate.enabled_dir(unit).rename(planted)
+    integrate.enabled_dir(unit).symlink_to(planted, target_is_directory=True)
+    assert "symlinked" in import_adler32(unit).zig_anything_status
+
+
+def test_agent_cleanup_removes_a_symlinked_enabled_folder(
+    unit: manifest.Manifest, tmp_path: Path
+) -> None:
+    from zig_anything import agent
+
+    planted = tmp_path / "planted"
+    planted.mkdir()
+    (planted / "enabled.json").write_text("{}")
+    integrate.enabled_dir(unit).symlink_to(planted, target_is_directory=True)
+    agent._drop_enabled(unit)
+    assert not integrate.enabled_dir(unit).exists()
+    assert not integrate.enabled_dir(unit).is_symlink()
+    assert (planted / "enabled.json").exists(), "the link is removed, not its target"

@@ -78,7 +78,9 @@ def run_command(target: str, binary: Path) -> tuple[list[str] | None, str]:
         if cpu in DOCKER_CPU and docker_ready():
             mount = f"{binary.parent}:/w:ro"
             image = ["--platform", f"linux/{DOCKER_CPU[cpu]}", "busybox"]
-            return ["docker", "run", "--rm", "-v", mount, *image, f"/w/{binary.name}"], "docker"
+            env = ["-e", zigtest.NONCE_VAR]  # value comes from the docker CLI's environment
+            run = ["docker", "run", "--rm", *env, "-v", mount, *image, f"/w/{binary.name}"]
+            return run, "docker"
     return None, ""
 
 
@@ -129,11 +131,14 @@ def check_target(
     if run is None:
         r.detail = "compiled only (no way to run it on this host)"
         return r
-    p = subprocess.run(run, check=False, capture_output=True, text=True)
+    nonce = zigtest.new_nonce()
+    p = subprocess.run(
+        run, check=False, capture_output=True, text=True, env=zigtest.env_with(nonce)
+    )
     out = p.stdout + p.stderr
     (out_dir / f"{target}.run.log").write_text(out)
     r.ran = True
-    r.passed = p.returncode == 0 and zigtest.completed(out, cases)
+    r.passed = p.returncode == 0 and zigtest.completed(out, cases, nonce)
     if p.returncode == 0 and not r.passed:
         r.detail = "exited before replaying every case"
     elif not r.passed:

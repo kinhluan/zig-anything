@@ -49,6 +49,7 @@ uv run zig-anything enable examples/checksum  # callers of adler32() now run the
 gate adler32:
   PASS  not-a-stub
   PASS  zig-fmt
+  PASS  no-escape-hatches
   PASS  zig-test
   PASS  recorded-replay
   PASS  fresh-cases
@@ -57,9 +58,9 @@ gate adler32:
   PASS  cross-arch  (ran: native (native), x86_64-macos (rosetta); compiled only: x86_64-linux, aarch64-linux, riscv64-linux, x86-linux (install qemu-user or start Docker to run them))
 result: PASS
 bench adler32: 307 calls, 1,874,494 bytes
-  python                373.737 us/call   x1.0
-  zig-ReleaseSafe         3.848 us/call   x97.1
-  zig-ReleaseFast         7.357 us/call   x50.8
+  python                367.689 us/call   x1.0
+  zig-ReleaseSafe         7.692 us/call   x47.8
+  zig-ReleaseFast         3.181 us/call   x115.6
 ```
 
 Output from an Apple Silicon Mac without Docker or QEMU, so the four Linux
@@ -136,7 +137,7 @@ by the C ABI.
 | `bridge <file.py> <function>` | Write `zig-anything.toml` and a Zig stub with the matching C ABI signature |
 | `record <unit>` | Run the Python reference on edge cases and seeded random inputs; save the results |
 | `verify <unit>` | Build the port in each mode and replay every recorded case in a child process |
-| `gate <unit>` | The definition of done: the eight checks below |
+| `gate <unit>` | The definition of done: the nine checks below |
 | `bench <unit>` | Time Python against each Zig build; refused unless the last verification passed for the current port |
 | `go <unit>` | `record`, then `gate`, then `bench` if the gate passed |
 | `go <unit> --agent "<cmd>" --rounds N` | Hand the port to an agent, gate each round, feed failures back, stop at the first clean pass |
@@ -150,10 +151,11 @@ by the C ABI.
 | --- | --- |
 | `not-a-stub` | The stub panic from `bridge` is still there |
 | `zig-fmt` | `zig fmt --check` would change the file |
+| `no-escape-hatches` | The port reaches outside its inputs: `std.heap`, libc allocators, the process, environment or files, `asm`, `extern fn`, `@embedFile`, `@field`, `@cImport`, or an `@import` other than `std`, `za`, `builtin` |
 | `zig-test` | The port's own `test` blocks fail (Debug, all safety checks on) |
 | `recorded-replay` | Any recorded case differs from Python, or the port crashes, in any build mode |
 | `fresh-cases` | Any of 100+ never-recorded inputs differs from Python |
-| `no-leaks` | Replaying under `std.testing.allocator` leaves memory unfreed, or the port allocates through `std.heap` directly |
+| `no-leaks` | Replaying under `std.testing.allocator` leaves memory unfreed |
 | `no-pasted-answers` | A recorded result appears as a literal in the port but not in the reference |
 | `cross-arch` | The port does not compile for a target, or a target that can run here replays any case differently |
 

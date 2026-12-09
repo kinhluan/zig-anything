@@ -42,16 +42,17 @@ wrong values in `ReleaseFast` is relying on overflow or similar behavior.
 `verify` asks whether the port matches the recording. `gate` also asks whether
 the port is a real implementation, which matters once an agent writes it: the
 cheapest way to match a recording is to memorise it. A unit is done only when
-`zig-anything gate <unit>` passes all eight checks:
+`zig-anything gate <unit>` passes all nine checks:
 
 | Check | Fails when |
 | --- | --- |
 | `not-a-stub` | The `@panic("zig-anything: not ported yet")` stub from `bridge` is still in the port |
 | `zig-fmt` | `zig fmt --check` would reformat the port |
+| `no-escape-hatches` | After removing comments and blanking string and char literals in one pass, the port accesses `.heap`, `.c_allocator`, `.raw_c_allocator`, `.malloc`, `.calloc`, `.realloc`, `.mmap`, `.posix`, `.process`, `.fs`, `.io`, `.Io`, `.Thread` or `.os` (except `.os.tag`); uses `asm`, `extern fn`, `@cImport`, `@cInclude`, `@embedFile`, `@field`, `@extern`, `@export` or `@syscall`; or imports anything but `std`, `za` and `builtin` |
 | `zig-test` | `zig test` on the port fails (Debug build, every safety check on; runs the port's own `test` blocks) |
 | `recorded-replay` | `verify` fails (same rules as above, including `require_zero_mismatches`) |
 | `fresh-cases` | The port differs from Python on inputs that were never recorded: `max(100, cases / 2)` random cases from seed `seed + 1000003`, in every build mode. Always exact, whatever `require_zero_mismatches` says |
-| `no-leaks` | Replaying the recorded corpus under `std.testing.allocator` leaves an allocation unfreed, or the port uses a `std.heap` allocator directly instead of `za.allocator` |
+| `no-leaks` | Replaying the recorded corpus under `std.testing.allocator` leaves an allocation unfreed (allocators outside `za` are refused by `no-escape-hatches`) |
 | `no-pasted-answers` | An integer literal in the port equals a recorded result, is above 65535, and does not appear as a literal in the Python reference |
 | `cross-arch` | The port does not compile for one of `verification.targets`, or a target this host can run replays any recorded case differently. With `require_run = true`, a target that only compiled also fails |
 
@@ -108,7 +109,9 @@ corpus exists yet.
 
 Exit code 0 is not proof that every case ran. Python replay requires exactly
 one result per expected case; generated Zig tests must print
-`zig-anything: completed N of N cases`. Anything less fails the check
+`zig-anything: completed N of N cases, nonce <nonce>`, where the nonce is
+drawn per run and passed in `ZIG_ANYTHING_NONCE`, so a port cannot print the
+line ahead of time. Anything less fails the check
 (docs/decisions/0008-exit-code-is-not-proof.md).
 
 ## Crash isolation

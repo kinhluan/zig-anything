@@ -47,12 +47,19 @@ def check(m: Manifest, cases: list[dict]) -> LeakResult:
     test_file = work / "leak_test.zig"
     test_file.write_text(zigtest.leak_test(m))
 
-    proc = subprocess.run(test_command(m, test_file), check=False, capture_output=True, text=True)
+    nonce = zigtest.new_nonce()
+    proc = subprocess.run(
+        test_command(m, test_file),
+        check=False,
+        capture_output=True,
+        text=True,
+        env=zigtest.env_with(nonce),
+    )
     log = proc.stdout + proc.stderr
     (work / "leak_test.log").write_text(log)
 
     leaks = len(re.findall(r"\bleaked\b", log))
-    if proc.returncode == 0 and zigtest.completed(log, cases):
+    if proc.returncode == 0 and zigtest.completed(log, cases, nonce):
         return LeakResult(True, 0, "")
     if proc.returncode == 0:
         return LeakResult(False, 0, "leak test exited before replaying every case")

@@ -37,7 +37,9 @@ Never call a system `zig`; the harness uses `python -m ziglang`
    (docs/specifications/manifest.md).
 3. Replace the stub body with the port. Keep the generated signature. If the
    port allocates, use `za.allocator` from `@import("za")` and free
-   everything before returning.
+   everything before returning. Import only `std`, `za` and `builtin`, and
+   do not touch the process, environment, files, `asm` or `extern fn`
+   (`no-escape-hatches`).
 4. Run `uv run zig-anything go examples/<name>`.
 5. On FAIL, read `.zig-anything/<id>/verification/gate.json` for the failing
    check, `counterexamples.jsonl` for mismatches, and the `detail` of any
