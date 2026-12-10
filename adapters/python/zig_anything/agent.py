@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from . import gate, recorder, toolchain
-from .manifest import Manifest
+from .manifest import Manifest, zig_params
 
 MAX_COUNTEREXAMPLES = 5
 MAX_ARG_CHARS = 80
@@ -49,10 +49,8 @@ def _short(value: Any) -> str:
 
 
 def _zig_signature(m: Manifest) -> str:
-    params = []
-    for i, t in enumerate(m.args):
-        params += [f"a{i}_ptr: [*]const u8", f"a{i}_len: usize"] if t == "bytes" else [f"a{i}: {t}"]
-    return f"export fn {m.target_symbol}({', '.join(params)}) {m.returns}"
+    params, ret, _ = zig_params(m.args, m.returns)
+    return f"export fn {m.target_symbol}({params}) {ret}"
 
 
 def first_prompt(m: Manifest) -> str:
@@ -68,7 +66,9 @@ Required C ABI signature (parameter names may differ; types and order may not):
 
     {_zig_signature(m)}
 
-Each Python `bytes` argument is passed as a pointer and a length.
+Each Python `bytes` argument is passed as a pointer and a length. A Python
+`bytes` return adds `out_ptr: *[*]u8` and `out_len: *usize`, and the Zig
+function returns `void`.
 
 ## Python reference ({m.source_file.name})
 ```python
@@ -87,9 +87,13 @@ Each Python `bytes` argument is passed as a pointer and a length.
 - It must pass in both ReleaseSafe and ReleaseFast: no integer overflow, no out-of-bounds
   access, no undefined behavior. Use wrapping operators (+%, *%) only where Python's
   result is itself reduced so that wrapping cannot change it.
-- If you allocate, use `za.allocator` (`const za = @import("za");`) and free everything
-  before returning. Never use a `std.heap` allocator directly. The harness replays every
-  case under a leak-checking allocator.
+- If you allocate, use `za.allocator` (`const za = @import("za");`). Free every
+  allocation before returning, except a `bytes` result: allocate that exact slice,
+  store it in `out_ptr` and `out_len`, and do not free it. The harness frees it.
+  A result of length 0 must not allocate, and `out_ptr` is not read. Never use a
+  `std.heap` allocator directly. The harness replays every case under a
+  leak-checking allocator, which also rejects a free whose length is not the
+  length you allocated.
 - Keep the file `zig fmt` clean. Zig version: 0.17.1.
 - You may run `uv run zig-anything gate .` to check your work.
 """

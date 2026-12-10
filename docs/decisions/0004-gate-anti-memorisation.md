@@ -1,6 +1,6 @@
 # 0004. Gate against memorised answers with fresh cases and a literal scan
 
-- Status: accepted
+- Status: accepted; amended by 0009
 - Date: 2026-12-09
 
 ## Context
@@ -35,5 +35,4 @@ for the same reason.
   states that special-casing inputs is a failed port regardless.
 - Fresh cases cost one extra reference run and one replay per build mode.
   The full test suite went from about 1 to about 2.5 minutes.
-- Only `int` results are scanned; `bytes` results will need a substring scan
-  when bytes become a supported return type.
+- Bytes results are scanned as whole string literals, not substrings (0009).

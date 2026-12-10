@@ -35,7 +35,7 @@ class Check:
 
 
 def _int_literals(source: str, comment: str) -> set[int]:
-    code = "\n".join(line.split(comment, 1)[0] for line in source.splitlines())
+    code = _uncommented(source, comment)
     values = set()
     for tok in _INT_LITERAL.findall(code):
         tok = tok.replace("_", "")
@@ -46,12 +46,92 @@ def _int_literals(source: str, comment: str) -> set[int]:
     return values
 
 
-def pasted_answers(m: Manifest, cases: list[dict[str, Any]]) -> list[int]:
-    """Recorded results that appear as integer literals in the port but not in the reference."""
-    results = {c["result"] for c in cases if "result" in c}
+def _uncommented(source: str, comment: str) -> str:
+    return "\n".join(line.split(comment, 1)[0] for line in source.splitlines())
+
+
+def _decode_zig_string(body: str) -> bytes | None:
+    """Decode the inside of one Zig string literal. None if an escape is unknown."""
+    out = bytearray()
+    i = 0
+    simple = {"n": b"\n", "r": b"\r", "t": b"\t", "\\": b"\\", "0": b"\0", '"': b'"', "'": b"'"}
+    while i < len(body):
+        if body[i] != "\\":
+            out += body[i].encode()
+            i += 1
+            continue
+        if i + 1 >= len(body):
+            return None
+        esc = body[i + 1]
+        if esc in simple:
+            out += simple[esc]
+            i += 2
+            continue
+        if esc == "x" and i + 3 < len(body):
+            try:
+                out.append(int(body[i + 2 : i + 4], 16))
+            except ValueError:
+                return None
+            i += 4
+            continue
+        if esc == "u" and body.startswith("{", i + 2):
+            end = body.find("}", i + 3)
+            if end < 0:
+                return None
+            try:
+                out += chr(int(body[i + 3 : end], 16)).encode()
+            except (ValueError, OverflowError, UnicodeEncodeError):
+                return None
+            i = end + 1
+            continue
+        return None
+    return bytes(out)
+
+
+def _string_literals(source: str, comment: str) -> set[bytes]:
+    """Whole string literals. A hex alphabet must not count as every shorter result."""
+    code = _uncommented(source, comment)
+    found = set()
+    for tok in re.findall(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', code):
+        decoded = _decode_zig_string(tok[1:-1])
+        if decoded is not None:
+            found.add(decoded)
+    return found
+
+
+def pasted_answers(m: Manifest, cases: list[dict[str, Any]]) -> list[int | str]:
+    """Recorded results written into the port as literals, and not into the reference.
+
+    Integers must be above 65535. Bytes must be at least 4 bytes and equal a whole
+    string literal: a substring scan would flag the hex digits in a correct port.
+    """
+    results = {c["result"] for c in cases if isinstance(c.get("result"), int)}
     in_port = _int_literals(m.target_file.read_text(), "//")
     in_ref = _int_literals(m.source_file.read_text(), "#")
-    return sorted(v for v in in_port & results if v > PASTE_MIN and v not in in_ref)
+    hits: list[int | str] = sorted(
+        v for v in in_port & results if v > PASTE_MIN and v not in in_ref
+    )
+
+    blobs = _string_literals(m.target_file.read_text(), "//")
+    ref_blobs = _string_literals(m.source_file.read_text(), "#")
+    seen: set[str] = set()
+    for case in cases:
+        result = case.get("result")
+        if not isinstance(result, dict) or "hex" not in result:
+            continue
+        raw = bytes.fromhex(result["hex"])
+        # The corpus stores hex text, so a pasted answer may be that text or the
+        # bytes themselves (`"0011"` versus `"\x00\x11"`).
+        encoded = result["hex"].encode()
+        if len(raw) < 4 or result["hex"] in seen:
+            continue
+        if raw not in blobs and encoded not in blobs:
+            continue
+        if raw in ref_blobs or encoded in ref_blobs:
+            continue
+        seen.add(result["hex"])
+        hits.append(result["hex"])
+    return hits
 
 
 def _zig(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -195,9 +275,14 @@ def check_leaks(m: Manifest, cases: list[dict[str, Any]]) -> Check:
     return Check("no-leaks", r.passed, r.detail)
 
 
+def _show_paste(value: int | str) -> str:
+    text = str(value)
+    return text if len(text) <= 32 else text[:32] + "..."
+
+
 def check_pasted(m: Manifest, cases: list[dict[str, Any]]) -> Check:
     hits = pasted_answers(m, cases)
-    shown = ", ".join(str(v) for v in hits[:5]) + (" ..." if len(hits) > 5 else "")
+    shown = ", ".join(_show_paste(v) for v in hits[:5]) + (" ..." if len(hits) > 5 else "")
     return Check(
         "no-pasted-answers",
         not hits,

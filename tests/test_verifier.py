@@ -80,6 +80,17 @@ def test_bench_runs_after_pass_and_refuses_once_port_changes(tmp_path: Path) -> 
         bench.bench(m)
 
 
+@pytest.mark.parametrize("data", [b"", b"\x00\xff", b"Wikipedia", b"\xff" * 20_000])
+def test_reference_matches_binascii(data: bytes) -> None:
+    """The hexlify oracle is CPython's binascii, not a function written here."""
+    import binascii
+
+    from zig_anything import recorder
+
+    ref = recorder.load_reference(manifest.load(ROOT / "examples" / "hexlify"))
+    assert ref(data) == binascii.hexlify(data)
+
+
 @pytest.mark.parametrize("data", [b"", b"Wikipedia", b"\xff" * 20_000])
 def test_reference_matches_zlib(data: bytes) -> None:
     """Sanity check on the reference itself: the oracle must be right too."""

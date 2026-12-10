@@ -169,6 +169,66 @@ def test_escape_hatches_are_found(source: str, found: list[str]) -> None:
     assert gate.escape_hatches(source) == found
 
 
+HEX = ROOT / "examples" / "hexlify"
+
+
+def hexlify_unit(tmp_path: Path, zig_source: str) -> manifest.Manifest:
+    for name in ("hexlify.py", "zig-anything.toml"):
+        shutil.copy(HEX / name, tmp_path / name)
+    (tmp_path / "hexlify.zig").write_text(zig_source)
+    return manifest.load(native_only(tmp_path / "zig-anything.toml"))
+
+
+def test_bytes_return_port_passes_every_check(tmp_path: Path) -> None:
+    report = gate.gate(hexlify_unit(tmp_path, (HEX / "hexlify.zig").read_text()))
+    assert report["passed"], report
+
+
+def test_oversize_bytes_allocation_passes_replay_and_fails_leaks(tmp_path: Path) -> None:
+    src = (ROOT / "fixtures" / "hexlify_oversize_alloc.zig").read_text()
+    c = checks(gate.gate(hexlify_unit(tmp_path, src)))
+    assert c["recorded-replay"] and c["fresh-cases"]
+    assert not c["no-leaks"]
+
+
+def test_pasted_bytes_literal_is_the_whole_string(tmp_path: Path) -> None:
+    raw = bytes.fromhex("0011223344556677")
+    src = tmp_path / "ref.py"
+    src.write_text("def hexlify(data: bytes) -> bytes:\n    return data\n")
+    zig = tmp_path / "port.zig"
+    zig.write_text(f'const pasted = "{raw.hex()}";\n')
+    m = manifest.Manifest(
+        path=tmp_path / "zig-anything.toml",
+        id="hexlify",
+        source_file=src,
+        source_symbol="hexlify",
+        target_file=zig,
+        target_symbol="hexlify",
+        args=["bytes"],
+        returns="bytes",
+    )
+    cases = [{"case": 0, "result": {"hex": raw.hex()}}]
+    assert gate.pasted_answers(m, cases) == [raw.hex()]
+
+    zig.write_text('const digits = "0123456789abcdef";\n')
+    assert gate.pasted_answers(m, cases) == [], "the hex alphabet is not a recorded result"
+
+    zig.write_text(f'// "{raw.hex()}"\nconst digits = "0123456789abcdef";\n')
+    assert gate.pasted_answers(m, cases) == []
+
+    zig.write_text('const pasted = "\\x00\\x11\\x22\\x33\\x44\\x55\\x66\\x77";\n')
+    assert gate.pasted_answers(m, cases) == [raw.hex()]
+
+    src.write_text(
+        f'def hexlify(data: bytes) -> bytes:\n    known = "{raw.hex()}"\n    return data\n'
+    )
+    assert gate.pasted_answers(m, cases) == []
+
+    short = [{"case": 0, "result": {"hex": "00"}}]
+    zig.write_text('const s = "\\x00";\n')
+    assert gate.pasted_answers(m, short) == []
+
+
 def test_completion_line_needs_this_runs_nonce() -> None:
     from zig_anything import zigtest
 

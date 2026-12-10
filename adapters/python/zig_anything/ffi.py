@@ -30,13 +30,34 @@ def bind(m: Manifest, lib_path: Path) -> Callable[..., Any]:
             argtypes += [ctypes.c_char_p, ctypes.c_size_t]  # ptr, len
         else:
             argtypes.append(CTYPES[t])
+    # A bytes return is an owned buffer. `za_free` releases that exact slice
+    # through the same `za.allocator` the port allocated it with.
+    free = None
+    if m.returns == "bytes":
+        argtypes += [ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_size_t)]
+        fn.restype = None
+        free = lib.za_free
+        free.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        free.restype = None
+    else:
+        fn.restype = CTYPES[m.returns]
     fn.argtypes = argtypes
-    fn.restype = CTYPES[m.returns]
 
     def call(*args: Any) -> Any:
         flat: list[Any] = []
         for t, a in zip(m.args, args, strict=True):
             flat += [a, len(a)] if t == "bytes" else [a]
-        return fn(*flat)
+        if free is None:
+            return fn(*flat)
+        out_ptr = ctypes.c_void_p()
+        out_len = ctypes.c_size_t(0)
+        fn(*flat, ctypes.byref(out_ptr), ctypes.byref(out_len))
+        n = out_len.value
+        if not n:
+            return b""
+        # Copy before freeing: the pointer is only valid until `za_free`.
+        data = ctypes.string_at(out_ptr.value, n)
+        free(out_ptr, n)
+        return data
 
     return call

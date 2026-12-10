@@ -1,6 +1,6 @@
 # 0005. Check leaks in Zig, through a swappable `za.allocator`
 
-- Status: accepted; amended by 0008
+- Status: accepted; amended by 0008 and 0009
 - Date: 2026-12-09
 
 ## Context
@@ -19,6 +19,8 @@ test, with the line that made it, but only for allocations that go through it.
 - `gate` generates `leak_test.zig` per unit: it sets
   `za.allocator = std.testing.allocator`, decodes the recorded arguments from
   `cases.bin` (embedded with `@embedFile`), and calls the port once per case.
+  For a `bytes` return it then frees the slice the port stored in `out_ptr`
+  and `out_len` (0009). That slice is the one allocation the port must not free.
 - The test reaches the port's C-ABI symbol through an `extern fn` declaration
   plus `comptime { _ = port; }`, so ports keep a plain `export fn` and need no
   `pub`.

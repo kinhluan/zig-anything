@@ -92,7 +92,7 @@ def record(m: Manifest, out: Path | None = None, inputs: Iterator[list[Any]] | N
         for n, args in enumerate(inputs if inputs is not None else generate_inputs(m)):
             case: dict[str, Any] = {"case": n, "args": [encode(a) for a in args]}
             try:
-                case["result"] = fn(*args)
+                case["result"] = encode(fn(*args))
             except Exception as e:  # noqa: BLE001 - any reference error is recorded, by type
                 case["error"] = type(e).__name__
             f.write(json.dumps(case) + "\n")

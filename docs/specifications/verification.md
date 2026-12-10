@@ -52,8 +52,8 @@ cheapest way to match a recording is to memorise it. A unit is done only when
 | `zig-test` | `zig test` on the port fails (Debug build, every safety check on; runs the port's own `test` blocks) |
 | `recorded-replay` | `verify` fails (same rules as above, including `require_zero_mismatches`) |
 | `fresh-cases` | The port differs from Python on inputs that were never recorded: `max(100, cases / 2)` random cases from seed `seed + 1000003`, in every build mode. Always exact, whatever `require_zero_mismatches` says |
-| `no-leaks` | Replaying the recorded corpus under `std.testing.allocator` leaves an allocation unfreed (allocators outside `za` are refused by `no-escape-hatches`) |
-| `no-pasted-answers` | An integer literal in the port equals a recorded result, is above 65535, and does not appear as a literal in the Python reference |
+| `no-leaks` | Replaying the recorded corpus under `std.testing.allocator` leaves an allocation unfreed, or the slice freed for a `bytes` return is not the slice the port allocated (allocators outside `za` are refused by `no-escape-hatches`) |
+| `no-pasted-answers` | An integer literal in the port equals a recorded result, is above 65535, and does not appear as a literal in the Python reference. Or a whole string literal is a recorded `bytes` result of at least 4 bytes, or that result's hex text, and the reference has neither |
 | `cross-arch` | The port does not compile for one of `verification.targets`, or a target this host can run replays any recorded case differently. With `require_run = true`, a target that only compiled also fails |
 
 `fresh-cases` catches a port that learned the corpus (a lookup table passes
@@ -152,8 +152,13 @@ Written next to the manifest, under `.zig-anything/<id>/` (git-ignored):
 
 ```json
 {"case": 3, "args": [{"hex": "57696b697065646961"}], "result": 300286872}
+{"case": 4, "args": [{"hex": "41"}], "result": {"hex": "3431"}}
 {"case": 9, "args": [42], "error": "ValueError"}
 ```
+
+A `bytes` result is hex, same as a `bytes` argument. The generated leak test
+and cross-arch replay free that slice before the next case. Python replay
+copies it, then calls `za_free`.
 
 `report.json`:
 
@@ -193,6 +198,6 @@ itself. Compare on large inputs before drawing conclusions.
 
 ## Not yet implemented
 
-V1 (unit tests), V3–V7 (differential generation, property-based, fuzz,
-symbolic, formal), cross-architecture runs (QEMU), and hardware budgets
-(including a performance floor).
+V3–V7 (property-based, fuzz, symbolic, formal) and hardware budgets
+(including a performance floor). Cross-arch replay runs where this host
+can (native, Rosetta, QEMU or Docker) and is compile-only otherwise.

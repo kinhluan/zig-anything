@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from zig_anything import bridge, manifest
+from zig_anything import bridge, manifest, toolchain
 
 SRC = """
 def scale(data: bytes, factor: int) -> int:
@@ -54,6 +55,27 @@ def test_overrides_replace_guessed_widths(py_file: Path) -> None:
 def test_unsupported_functions_are_refused(py_file: Path, symbol: str, message: str) -> None:
     with pytest.raises(bridge.BridgeError, match=message):
         bridge.bridge(py_file, symbol)
+
+
+def test_bytes_return_becomes_owned_out_parameters(tmp_path: Path) -> None:
+    src = tmp_path / "hex.py"
+    src.write_text("def hexlify(data: bytes) -> bytes:\n    return data\n")
+    m_path, z_path, warnings = bridge.bridge(src, "hexlify")
+    m = manifest.load(m_path)
+    assert (m.args, m.returns) == (["bytes"], "bytes")
+    assert warnings == []
+    stub = z_path.read_text()
+    assert (
+        "export fn hexlify(data_ptr: [*]const u8, data_len: usize, "
+        "out_ptr: *[*]u8, out_len: *usize) void {"
+    ) in stub
+    proc = subprocess.run(
+        [*toolchain.zig_cmd(), "fmt", "--check", str(z_path)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
 
 
 def test_existing_files_are_not_overwritten(py_file: Path) -> None:

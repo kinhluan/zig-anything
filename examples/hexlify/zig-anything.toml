@@ -1,0 +1,28 @@
+[migration]
+id = "hexlify"
+source_language = "python"
+target_language = "zig"
+
+[source]
+file = "hexlify.py"
+symbol = "hexlify"
+
+[target]
+file = "hexlify.zig"
+symbol = "hexlify"
+
+[signature]
+args = ["bytes"]
+returns = "bytes"
+
+[verification]
+require_zero_mismatches = true
+build_modes = ["ReleaseSafe", "ReleaseFast"]
+cases = 300
+seed = 42
+
+[benchmark]
+measure_latency = true
+
+[integration]
+strategy = "c-abi"

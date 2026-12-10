@@ -26,6 +26,8 @@ decides whether a round passed.
 1. Round 1 prompt: the Python reference, the current Zig file (usually the
    `bridge` stub), the required C ABI signature, and the rules (edit only the
    Zig file, no special-casing, safe in both build modes, `zig fmt` clean).
+   A `bytes` return is an owned `za.allocator` slice passed out through
+   `out_ptr` and `out_len`; the port must not free it (0009).
 2. After the agent exits, the harness restores the Python reference and the
    manifest if they changed, re-records the corpus, and runs `gate`.
 3. If the gate failed, the next prompt lists the failed checks with their

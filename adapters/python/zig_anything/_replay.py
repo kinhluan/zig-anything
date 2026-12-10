@@ -25,7 +25,9 @@ def main() -> None:
         if "error" in case:
             continue
         args = [recorder.decode(a) for a in case["args"]]
-        print(json.dumps({"case": case["case"], "result": call(*args)}), flush=True)
+        print(
+            json.dumps({"case": case["case"], "result": recorder.encode(call(*args))}), flush=True
+        )
 
 
 if __name__ == "__main__":

@@ -36,8 +36,10 @@ Never call a system `zig`; the harness uses `python -m ziglang`
    narrow it with `--args`/`--returns` when the real range is known
    (docs/specifications/manifest.md).
 3. Replace the stub body with the port. Keep the generated signature. If the
-   port allocates, use `za.allocator` from `@import("za")` and free
-   everything before returning. Import only `std`, `za` and `builtin`, and
+   port allocates, use `za.allocator` from `@import("za")`. Free every
+   allocation before returning, except a `bytes` result: store that exact
+   slice in `out_ptr` and `out_len` and do not free it. Length 0 allocates
+   nothing. Import only `std`, `za` and `builtin`, and
    do not touch the process, environment, files, `asm` or `extern fn`
    (`no-escape-hatches`).
 4. Run `uv run zig-anything go examples/<name>`.

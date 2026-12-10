@@ -37,6 +37,19 @@ modes, under a leak-checking allocator, and on other architectures. It
 refuses to benchmark or enable anything that has not passed, and falls back
 to Python the moment the port, the reference or the cases change.
 
+```mermaid
+flowchart LR
+    py["Python function<br/>(reference)"] -->|bridge| stub["Zig stub +<br/>manifest"]
+    py -->|record| cases[("recorded<br/>cases")]
+    stub -->|you or an agent| port["Zig port"]
+    port --> gate{"gate<br/>9 checks"}
+    cases --> gate
+    gate -->|fail: feed back| port
+    gate -->|pass| enable["enable"]
+    enable --> acc["@accelerate<br/>calls Zig"]
+    acc -.->|"port, reference or cases changed,<br/>arg out of contract, or disable"| fallback["Python runs"]
+```
+
 ## Quick start
 
 ```bash
@@ -82,9 +95,10 @@ uv run zig-anything go path/to/ --agent "claude -p --permission-mode acceptEdits
 ```
 
 Python `int` maps to `i64` until you narrow it with `--args` / `--returns`.
-Each `bytes` argument becomes `ptr: [*]const u8, len: usize` in the Zig
-signature. A port that allocates imports `za` and allocates only through
-`za.allocator`.
+Each `bytes` argument becomes `ptr: [*]const u8, len: usize`. A `bytes`
+return adds `out_ptr: *[*]u8` and `out_len: *usize`, and the Zig function
+returns `void`: the port allocates that exact slice with `za.allocator`
+and the caller frees it. Any other allocation is freed before returning.
 
 ## Use the port
 
@@ -211,17 +225,19 @@ ZLS) can be any version; it is never used by the harness.
 | `adapters/python/zig_anything/` | Harness: bridge, recorder, verifier, gate, leak and cross-arch checks, agent loop, bench, `enable` and `@accelerate`, CLI |
 | `src/za.zig`, `build.zig`, `build.zig.zon` | Zig core: the `za` module that ports import |
 | `examples/checksum/` | Migration unit: Adler-32 in Python, its Zig port, the manifest |
+| `examples/hexlify/` | Migration unit: CPython `binascii.hexlify`, bytes in and bytes out |
 | `fixtures/` | Broken ports the gate must refuse |
 | `tests/` | Tests of the harness and the Zig core |
 | `docs/specifications/` | [Manifest](docs/specifications/manifest.md), [verification and evidence](docs/specifications/verification.md), [agent loop](docs/specifications/agent-loop.md) |
-| `docs/decisions/` | Architecture decision records 0001–0008 |
+| `docs/decisions/` | Architecture decision records 0001–0009 |
 | `AGENTS.md` | Rules and workflow for coding agents working here |
 | `CONTRIBUTING.md` | How to set up, test and propose changes |
 
 ## Not yet
 
 - Types beyond `bytes` and integers (`str`, `float` with tolerance, lists,
-  structs) and stateful units.
+  structs). A function may take and return `bytes`. It still cannot keep
+  state.
 - Recording from an existing test suite (`record --from-tests`).
 - Shipping an enabled port: the library lives in the git-ignored evidence
   folder of the machine that ran `enable`; there is no wheel or package step.

@@ -67,12 +67,12 @@ File paths are relative to the manifest's directory.
 
 | Manifest type | Python value | C ABI (Zig side) |
 | --- | --- | --- |
-| `bytes` | `bytes` | two parameters: `ptr: [*]const u8, len: usize` |
+| `bytes` | `bytes` | argument: `ptr: [*]const u8, len: usize`. Return: see below |
 | `u8` `u16` `u32` `u64` | `int` | the same Zig integer type |
 | `i8` `i16` `i32` `i64` | `int` | the same Zig integer type |
 
-Return types are the integer types only. An unsupported type is rejected when
-the manifest loads.
+Argument types are `bytes` and the integer types. Return types are those plus
+`bytes`. An unsupported type is rejected when the manifest loads.
 
 A `bytes` argument expands into two C parameters, so the Zig signature for
 `args = ["bytes"]`, `returns = "u32"` is:
@@ -80,6 +80,18 @@ A `bytes` argument expands into two C parameters, so the Zig signature for
 ```zig
 export fn adler32(ptr: [*]const u8, len: usize) u32
 ```
+
+A `bytes` return adds `out_ptr: *[*]u8, out_len: *usize` and the export
+returns `void`. The port allocates that exact slice with `za.allocator` and
+does not free it. The caller copies the bytes and frees the slice. Length 0
+means the port allocated nothing, and the caller does not read `out_ptr`.
+
+```zig
+export fn hexlify(data_ptr: [*]const u8, data_len: usize, out_ptr: *[*]u8, out_len: *usize) void
+```
+
+Recorded `bytes` results use the same `{"hex": ...}` encoding as `bytes`
+arguments. See [0009](../decisions/0009-bytes-return-is-owned.md).
 
 ## Limits of the MVP
 

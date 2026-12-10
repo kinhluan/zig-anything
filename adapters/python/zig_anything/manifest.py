@@ -8,10 +8,39 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # Types a migration unit may use in its signature, for the MVP.
-# "bytes" crosses the C ABI as two arguments: a pointer and a length.
+# A "bytes" argument crosses the C ABI as a pointer and a length.
+# A "bytes" return adds out_ptr and out_len, and the export returns void:
+# the port allocates that exact slice with za.allocator and the caller frees it.
 INT_TYPES = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"}
 ARG_TYPES = INT_TYPES | {"bytes"}
-RETURN_TYPES = INT_TYPES
+RETURN_TYPES = INT_TYPES | {"bytes"}
+
+
+def zig_params(
+    args: list[str], returns: str, names: list[str] | None = None
+) -> tuple[str, str, list[str]]:
+    """C ABI parameter list, Zig return type, and names a stub must discard.
+
+    Parameter names may differ between call sites. Types and order may not.
+    """
+    labels = names if names is not None else [f"a{i}" for i in range(len(args))]
+    params: list[str] = []
+    discards: list[str] = []
+    for name, arg_type in zip(labels, args, strict=True):
+        if arg_type == "bytes":
+            params += [f"{name}_ptr: [*]const u8", f"{name}_len: usize"]
+            discards += [f"{name}_ptr", f"{name}_len"]
+        else:
+            params.append(f"{name}: {arg_type}")
+            discards.append(name)
+    if returns == "bytes":
+        params += ["out_ptr: *[*]u8", "out_len: *usize"]
+        discards += ["out_ptr", "out_len"]
+        zig_return = "void"
+    else:
+        zig_return = returns
+    return ", ".join(params), zig_return, discards
+
 
 # The host, plus 64-bit x86/ARM/RISC-V Linux and 32-bit x86 (catches usize assumptions).
 # The id names the evidence folder and the library: no path separators or "..".
