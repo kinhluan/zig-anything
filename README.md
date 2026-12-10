@@ -11,7 +11,7 @@ command switches them back.
 
 > [!NOTE]
 > Early MVP. One source language (Python), pure functions over `bytes` and
-> fixed-width integers, one example. See [Not yet](#not-yet).
+> fixed-width integers, two examples. See [Not yet](#not-yet).
 
 ## Why
 
@@ -248,7 +248,8 @@ ZLS) can be any version; it is never used by the harness.
 - Fuzzing, property-based and formal verification (CONCEPT.md levels V3–V7).
 - Running as an installed package outside this repository (`za.zig` is found
   relative to the checkout).
-- A real-world demo on code someone else wrote.
+- A demo that ports a function inside someone else's project, not a one-line
+  wrapper around the standard library.
 - Sandboxing: the port runs in the harness's processes, so deliberately
   hostile native code can forge results. The gate stops accidents and
   shortcuts, not attacks; run coding agents in a container
