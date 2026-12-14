@@ -2,12 +2,14 @@
 
 **Rewrite Python functions in Zig, and prove they still behave the same.**
 
-A verification harness for porting Python to Zig. The Python function is the
-reference. Its Zig port is accepted only when `gate` passes, and `gate` is
-built to refuse ports that merely look right: ones that memorised the recorded
-answers, leak memory, rely on undefined behavior, or only work on one CPU. A
-coding agent can write the port; the harness decides whether it is done. Once
-it is, one decorator switches callers over, and one command switches them back.
+Speed up a hot Python function by rewriting it in Zig, without trusting the
+rewrite blindly. A verification harness for porting Python to Zig. The Python
+function is the reference. Its Zig port is accepted only when `gate` passes,
+and `gate` is built to refuse ports that merely look right: ones that
+memorised the recorded answers, leak memory, rely on undefined behavior, or
+only work on one CPU. A coding agent can write the port; the harness decides
+whether it is done. Once it is, one decorator switches callers over, and one
+command switches them back.
 
 > [!NOTE]
 > Early MVP. One source language (Python), pure functions over `bytes` and
@@ -231,6 +233,7 @@ ZLS) can be any version; it is never used by the harness.
 | `examples/hexlify/` | Migration unit: CPython `binascii.hexlify`, bytes in and bytes out |
 | `fixtures/` | Broken ports the gate must refuse |
 | `tests/` | Tests of the harness and the Zig core |
+| `docs/architecture.md` | [How the modules, processes and trust boundaries fit together](docs/architecture.md) |
 | `docs/specifications/` | [Manifest](docs/specifications/manifest.md), [verification and evidence](docs/specifications/verification.md), [agent loop](docs/specifications/agent-loop.md) |
 | `docs/decisions/` | Architecture decision records 0001–0009 |
 | `AGENTS.md` | Rules and workflow for coding agents working here |
